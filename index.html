@@ -82,6 +82,12 @@
           </select>
         </div>
 
+        <!-- BOTÃO PARA ABRIR PÁGINA 2 (INDICADORES EAD) -->
+        <a href="https://eggp-ilhabela.github.io/indicadores-ead-eggp-ilhabela/" target="_blank" rel="noopener noreferrer" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-3 rounded text-xs transition-colors flex items-center justify-center gap-2 shadow-md">
+          <i data-lucide="external-link" class="w-4 h-4"></i>
+          Página 2 · Indicadores EAD
+        </a>
+
         <!-- BOTÃO LIMPAR SELEÇÃO DE GRÁFICOS -->
         <button onclick="limparFiltroGraficos()" class="w-full bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/40 font-semibold py-1.5 px-3 rounded text-xs transition-colors flex items-center justify-center gap-1.5">
           <i data-lucide="filter-x" class="w-3.5 h-3.5"></i> Limpar Filtros de Gráficos
@@ -650,127 +656,78 @@
       const chaves = Object.keys(itemCheckin);
       for (let chave of chaves) {
         const norm = normalizarChave(chave);
-        if (norm.includes('carimbo') || norm.includes('data')) {
-          const val = (itemCheckin[chave] || '').toString().trim();
-          if (val) return val;
+        if (norm.includes('data') || norm.includes('carimbo')) {
+          return itemCheckin[chave];
         }
       }
-      return itemCheckin['Carimbo de data/hora'] || itemCheckin['Data'] || '';
-    }
-
-    function obterCursoCheckin(itemCheckin) {
-      const chaves = Object.keys(itemCheckin);
-      for (let chave of chaves) {
-        const norm = normalizarChave(chave);
-        if (norm.includes('curso') || norm.includes('evento') || norm.includes('selecione')) {
-          const val = (itemCheckin[chave] || '').toString().trim();
-          if (val) return val;
-        }
-      }
-      return itemCheckin['SELECIONE ABAIXO SEU CURSO OU EVENTO'] || itemCheckin['Curso'] || '';
-    }
-
-    function formatarNomesSecretariasComQtd(mapaContagem) {
-      if (!mapaContagem || Object.keys(mapaContagem).length === 0) return '-';
-      
-      const entradas = Object.entries(mapaContagem).sort((a, b) => b[1] - a[1]);
-      let resultado = [];
-
-      entradas.forEach(([sec, qtd], idx) => {
-        let nucleo = extrairNucleoSecretaria(sec);
-        if (idx === 0) {
-          resultado.push(`(${qtd}) Secretaria de ${nucleo}`);
-        } else {
-          resultado.push(`(${qtd}) ${nucleo}`);
-        }
-      });
-
-      return resultado.join(', ');
-    }
-
-    function alternarVisualizacao(secao) {
-      const chartEl = document.getElementById(`view-chart-${secao}`);
-      const tableEl = document.getElementById(`view-table-${secao}`);
-      if (chartEl && tableEl) {
-        chartEl.classList.toggle('hidden');
-        tableEl.classList.toggle('hidden');
-      }
+      return itemCheckin['Data'] || itemCheckin['Carimbo de data/hora'] || '';
     }
 
     function atualizarFiltroSecretarias() {
-      const fAno = document.getElementById('filtro-ano').value;
-      const selSec = document.getElementById('filtro-secretaria');
-      let secretariaAtual = selSec.value;
-
+      const selectSec = document.getElementById('filtro-secretaria');
+      if (!selectSec) return;
+      
       const secretariasSet = new Set();
       
-      dadosCheckin.forEach(item => {
-        const sec = obterSecretariaCheckin(item);
-        if (sec) secretariasSet.add(sec.trim());
-      });
-
       dadosBrutos.forEach(item => {
-        const ano = extrairAno(item['Data inicio'] || item.Data);
-        const sec = item['Secretarias Participantes'] || item['Iniciativa da '] || item.Secretaria || '';
-        const condAno = (fAno === 'TODOS' || ano === fAno);
-        if (condAno && sec) {
-          sec.split(',').forEach(s => {
-            const pad = padronizarSecretaria(s.trim());
-            if (pad) secretariasSet.add(pad);
-          });
-        }
+        const sec = obterIniciativa(item);
+        if (sec) secretariasSet.add(sec);
       });
 
-      selSec.innerHTML = '<option value="TODOS">Todas</option>';
-      Array.from(secretariasSet).sort().forEach(sec => {
-        const opt = document.createElement('option');
-        opt.value = sec;
-        opt.textContent = sec;
-        selSec.appendChild(opt);
+      dadosCheckin.forEach(chk => {
+        const sec = obterSecretariaCheckin(chk);
+        if (sec) secretariasSet.add(sec);
       });
 
-      if (Array.from(secretariasSet).includes(secretariaAtual)) selSec.value = secretariaAtual;
-      else selSec.value = 'TODOS';
+      const secOrdenadas = Array.from(secretariasSet).sort((a,b) => a.localeCompare(b, 'pt-BR'));
+      
+      let options = '<option value="TODOS">Todas</option>';
+      secOrdenadas.forEach(sec => {
+        options += `<option value="${sec}">${sec}</option>`;
+      });
+      
+      selectSec.innerHTML = options;
     }
 
     function atualizarFiltroCursos() {
-      const fAno = document.getElementById('filtro-ano').value;
-      const fSec = document.getElementById('filtro-secretaria').value;
-      const selCur = document.getElementById('filtro-curso');
-      let cursoAtual = selCur.value;
+      const selectCurso = document.getElementById('filtro-curso');
+      if (!selectCurso) return;
+      
+      const anoSel = document.getElementById('filtro-ano').value;
+      const secSel = document.getElementById('filtro-secretaria').value;
 
       const cursosSet = new Set();
+      
       dadosBrutos.forEach(item => {
-        const ano = extrairAno(item['Data inicio'] || item.Data);
-        const sec = padronizarSecretaria(item['Secretarias Participantes'] || item['Iniciativa da '] || item.Secretaria || '');
-        const cur = item['Título'] || item.Curso || '';
+        const dataEv = item['Data do evento'] || item['Data'] || '';
+        const anoEv = extrairAno(dataEv);
+        const secEv = obterIniciativa(item);
+        const nomeCurso = (item['Curso/Evento'] || item['Evento'] || '').toString().trim();
 
-        const condAno = (fAno === 'TODOS' || ano === fAno);
-        const condSec = (fSec === 'TODOS' || (sec && sec.includes(fSec)));
-        if (condAno && condSec && cur) cursosSet.add(cur.trim());
+        const atendeAno = (anoSel === 'TODOS' || anoEv === anoSel);
+        const atendeSec = (secSel === 'TODOS' || secEv === secSel);
+
+        if (atendeAno && atendeSec && nomeCurso) {
+          cursosSet.add(nomeCurso);
+        }
       });
 
-      selCur.innerHTML = '<option value="TODOS">Todos</option>';
-      Array.from(cursosSet).sort().forEach(cur => {
-        const opt = document.createElement('option');
-        opt.value = cur;
-        opt.textContent = cur;
-        selCur.appendChild(opt);
+      const cursosOrdenados = Array.from(cursosSet).sort((a,b) => a.localeCompare(b, 'pt-BR'));
+      
+      let options = '<option value="TODOS">Todos</option>';
+      cursosOrdenados.forEach(c => {
+        options += `<option value="${c}">${c}</option>`;
       });
-
-      if (Array.from(cursosSet).includes(cursoAtual)) selCur.value = cursoAtual;
-      else selCur.value = 'TODOS';
+      
+      selectCurso.innerHTML = options;
     }
 
     function aoMudarFiltroAno() {
-      limparFiltroGraficos();
-      atualizarFiltroSecretarias();
       atualizarFiltroCursos();
       atualizarDashboard();
     }
 
     function aoMudarFiltroSecretaria() {
-      limparFiltroGraficos();
       atualizarFiltroCursos();
       atualizarDashboard();
     }
@@ -780,384 +737,241 @@
       cursoSelecionadoGrafico = null;
       vinculoSelecionadoGrafico = null;
       mesSelecionadoGrafico = null;
-
-      document.getElementById('filtro-ativo-eixo').innerText = '';
-      document.getElementById('filtro-ativo-evento').innerText = '';
+      
       document.getElementById('filtro-ativo-vinculo').innerText = '';
+      document.getElementById('filtro-ativo-evento').innerText = '';
       document.getElementById('filtro-ativo-mes').innerText = '';
-      document.getElementById('filtro-curso').value = 'TODOS';
+      document.getElementById('filtro-ativo-eixo').innerText = '';
+      
       atualizarDashboard();
     }
 
+    function alternarVisualizacao(tipo) {
+      const viewChart = document.getElementById(`view-chart-${tipo}`);
+      const viewTable = document.getElementById(`view-table-${tipo}`);
+      if (viewChart && viewTable) {
+        viewChart.classList.toggle('hidden');
+        viewTable.classList.toggle('hidden');
+      }
+    }
+
     function atualizarDashboard() {
-      const fAno = document.getElementById('filtro-ano').value;
-      const fSec = document.getElementById('filtro-secretaria').value;
-      const fCur = document.getElementById('filtro-curso').value;
+      const anoSel = document.getElementById('filtro-ano').value;
+      const secSel = document.getElementById('filtro-secretaria').value;
+      const cursoSel = document.getElementById('filtro-curso').value;
 
-      document.getElementById('subtitulo-topo').innerText = fSec === 'TODOS' ? 'Secretaria de Administração (Geral)' : fSec;
-      document.getElementById('titulo-destaques').innerText = 'DESTAQUES DO ANO 2025';
+      document.getElementById('subtitulo-topo').innerText = (secSel === 'TODOS') ? 'Secretaria de Administração (Geral)' : secSel;
+      document.getElementById('titulo-destaques').innerText = (anoSel === 'TODOS') ? 'DESTAQUES DO PERÍODO' : `DESTAQUES DO ANO ${anoSel}`;
 
-      document.getElementById('filtro-ativo-eixo').innerText = eixoSelecionadoGrafico ? `[Eixo: ${eixoSelecionadoGrafico}]` : '';
-      document.getElementById('filtro-ativo-evento').innerText = cursoSelecionadoGrafico ? `[Curso: ${cursoSelecionadoGrafico}]` : '';
-      document.getElementById('filtro-ativo-vinculo').innerText = vinculoSelecionadoGrafico ? `[Vínculo: ${vinculoSelecionadoGrafico}]` : '';
-      document.getElementById('filtro-ativo-mes').innerText = mesSelecionadoGrafico ? `[Mês: ${mesSelecionadoGrafico}]` : '';
+      let dadosFiltrados = dadosBrutos.filter(item => {
+        const dataEv = item['Data do evento'] || item['Data'] || '';
+        const anoEv = extrairAno(dataEv);
+        const secEv = obterIniciativa(item);
+        const nomeCurso = (item['Curso/Evento'] || item['Evento'] || '').toString().trim();
+        const eixoEv = (item['Eixo de Aprendizagem'] || item['Eixo'] || '').toString().trim();
+        const vinculoEv = obterPublicoAlvo(item);
+        const mesAnoEv = formatarMesAno(dataEv);
 
-      const cursoFiltroAtivo = cursoSelecionadoGrafico || (fCur !== 'TODOS' ? fCur : null);
-      const codigoFiltroAtivo = cursoFiltroAtivo ? extrairCodigoEvento(cursoFiltroAtivo) : '';
+        if (anoSel !== 'TODOS' && anoEv !== anoSel) return false;
+        if (secSel !== 'TODOS' && secEv !== secSel) return false;
+        if (cursoSel !== 'TODOS' && nomeCurso !== cursoSel) return false;
 
-      let filtrados = dadosBrutos.filter(item => {
-        const dataInicio = item['Data inicio'] || item.Data;
-        const ano = extrairAno(dataInicio);
-        const mesAnoStr = formatarMesAno(dataInicio);
-        const sec = padronizarSecretaria(item['Secretarias Participantes'] || item['Iniciativa da '] || item.Secretaria || '');
-        const cur = item['Título'] || item.Curso || '';
-        const eixo = item['Eixo Principal'] || item.Eixo || 'Outros';
-        const publicoAlvo = normalizarChave(obterPublicoAlvo(item));
+        if (eixoSelecionadoGrafico && eixoEv !== eixoSelecionadoGrafico) return false;
+        if (cursoSelecionadoGrafico && nomeCurso !== cursoSelecionadoGrafico) return false;
+        if (vinculoSelecionadoGrafico && vinculoEv !== vinculoSelecionadoGrafico) return false;
+        if (mesSelecionadoGrafico && mesAnoEv !== mesSelecionadoGrafico) return false;
 
-        const condAno = (fAno === 'TODOS' || ano === fAno);
-        const condSec = (fSec === 'TODOS' || (sec && sec.includes(fSec)));
-        const condCur = (fCur === 'TODOS' || cur.trim() === fCur.trim());
-        const condEixo = (!eixoSelecionadoGrafico || eixo.trim() === eixoSelecionadoGrafico.trim());
-        const condCursoClick = (!cursoSelecionadoGrafico || cur.trim() === cursoSelecionadoGrafico.trim());
-        const condMes = (!mesSelecionadoGrafico || mesAnoStr === mesSelecionadoGrafico);
-
-        let condVinculoClick = true;
-        if (vinculoSelecionadoGrafico) {
-          const vSelNorm = normalizarChave(vinculoSelecionadoGrafico);
-          if (vSelNorm.includes('efetivo')) {
-            condVinculoClick = publicoAlvo.includes('efetivo');
-          } else if (vSelNorm.includes('sos')) {
-            condVinculoClick = publicoAlvo.includes('sos');
-          } else if (vSelNorm.includes('estagiario')) {
-            condVinculoClick = publicoAlvo.includes('estagiario');
-          } else if (vSelNorm.includes('santa casa')) {
-            condVinculoClick = publicoAlvo.includes('santa casa');
-          }
-        }
-
-        return condAno && condSec && condCur && condEixo && condCursoClick && condMes && condVinculoClick;
+        return true;
       });
 
-      let totalPart = 0;
-      let totalEv = filtrados.length;
-      let eixosMap = {};
-      let topEventosdetalhado = [];
-      let mesesMap = {};
-      let mesesSecretariasCheckinMap = {};
-      let vinculoMap = { 'Efetivo': 0, 'Sos': 0, 'Estagiário': 0, 'Santa casa': 0 };
+      // KPIS
+      const totalEventos = dadosFiltrados.length;
+      let totalParticipantes = 0;
 
-      dadosCheckin.forEach(chkItem => {
-        const dataChk = obterDataCheckin(chkItem);
-        const mesAnoChk = formatarMesAno(dataChk);
-        const anoChk = extrairAno(dataChk);
-        const secChk = obterSecretariaCheckin(chkItem);
-        const curChk = obterCursoCheckin(chkItem);
-
-        const condAnoChk = (fAno === 'TODOS' || anoChk === fAno);
-        const condSecChk = (fSec === 'TODOS' || (secChk && secChk.includes(fSec)));
-        
-        let condCurChk = true;
-        if (cursoFiltroAtivo) {
-          const codigoChk = extrairCodigoEvento(curChk);
-          
-          if (codigoFiltroAtivo && codigoChk && codigoFiltroAtivo === codigoChk) {
-            condCurChk = true;
-          } else {
-            const normAtivo = normalizarChave(cursoFiltroAtivo);
-            const normChk = normalizarChave(curChk);
-            const palavrasChaveAtivo = normAtivo.split(/[\s\-\:\.\,]+/).filter(p => p.length > 3 && !['curso', 'programa', 'oficina', 'treinamento', 'para', 'rede'].includes(p));
-            let batePalavras = palavrasChaveAtivo.length > 0 && palavrasChaveAtivo.some(p => normChk.includes(p));
-
-            condCurChk = normChk.includes(normAtivo) || normAtivo.includes(normChk) || batePalavras;
-          }
-        }
-
-        if (mesAnoChk && secChk && condAnoChk && condSecChk && condCurChk) {
-          if (!mesesSecretariasCheckinMap[mesAnoChk]) {
-            mesesSecretariasCheckinMap[mesAnoChk] = {};
-          }
-          const secNome = secChk.trim();
-          mesesSecretariasCheckinMap[mesAnoChk][secNome] = (mesesSecretariasCheckinMap[mesAnoChk][secNome] || 0) + 1;
-        }
+      dadosFiltrados.forEach(item => {
+        const part = parseInt(item['Total de Participantes'] || item['Participantes'] || 0, 10);
+        if (!isNaN(part)) totalParticipantes += part;
       });
 
-      filtrados.forEach(item => {
-        const qtd = parseInt(item['total de participantes'] || item['total de convocados'] || item.Participantes || 0) || 0;
-        totalPart += qtd;
-
-        const eixo = item['Eixo Principal'] || item.Eixo || 'Outros';
-        eixosMap[eixo] = (eixosMap[eixo] || 0) + qtd;
-
-        const cursoNome = item['Título'] || item.Curso || 'Outros';
-        const facilitador = obterFacilitador(item);
-        const modelo = obterModelo(item);
-        const iniciativa = obterIniciativa(item);
-        topEventosdetalhado.push({ nome: cursoNome, qtd: qtd, facilitador: facilitador, modelo: modelo, iniciativa: iniciativa });
-
-        const dataStr = item['Data inicio'] || item.Data || '';
-        const mesAnoFmt = formatarMesAno(dataStr);
-        if (mesAnoFmt) {
-          mesesMap[mesAnoFmt] = (mesesMap[mesAnoFmt] || 0) + qtd;
-        }
-
-        const pub = normalizarChave(obterPublicoAlvo(item));
-        if (pub.includes('efetivo')) {
-          vinculoMap['Efetivo'] += qtd;
-        } else if (pub.includes('sos')) {
-          vinculoMap['Sos'] += qtd;
-        } else if (pub.includes('estagiario')) {
-          vinculoMap['Estagiário'] += qtd;
-        } else if (pub.includes('santa casa')) {
-          vinculoMap['Santa casa'] += qtd;
-        } else {
-          vinculoMap['Efetivo'] += qtd;
-        }
-      });
-
-      document.getElementById('kpi-eventos').innerText = totalEv;
-      document.getElementById('kpi-participantes').innerText = totalPart;
-      document.getElementById('kpi-media-evento').innerText = totalEv > 0 ? (totalPart / totalEv).toFixed(2).replace('.', ',') : '0,00';
-      document.getElementById('kpi-media-mes').innerText = totalEv > 0 ? Math.max(1, Math.round(totalEv / (Object.keys(mesesMap).length || 1))) : 0;
-
-      let topEventosMap = {};
-      topEventosdetalhado.forEach(e => {
-        topEventosMap[e.nome] = (topEventosMap[e.nome] || 0) + e.qtd;
-      });
-
-      renderizarGraficoVinculo(vinculoMap);
-      renderizarGraficoTopEventos(topEventosMap);
-      renderizarGraficoVolumeMensal(mesesMap, filtrados);
-      renderizarGraficoEixos(eixosMap);
+      const mediaPorEvento = totalEventos > 0 ? (totalParticipantes / totalEventos).toFixed(2) : '0,00';
       
-      preencherTabelasDescritivas(vinculoMap, topEventosdetalhado, mesesMap, eixosMap, totalPart, filtrados.length, mesesSecretariasCheckinMap);
-      if (window.lucide) lucide.createIcons();
+      const mesesSet = new Set();
+      dadosFiltrados.forEach(item => {
+        const dataEv = item['Data do evento'] || item['Data'] || '';
+        const mesAno = formatarMesAno(dataEv);
+        if (mesAno) mesesSet.add(mesAno);
+      });
+      const qteMeses = mesesSet.size || 1;
+      const mediaCapMes = (totalEventos / qteMeses).toFixed(1);
+
+      document.getElementById('kpi-eventos').innerText = totalEventos.toLocaleString('pt-BR');
+      document.getElementById('kpi-participantes').innerText = totalParticipantes.toLocaleString('pt-BR');
+      document.getElementById('kpi-media-evento').innerText = mediaPorEvento.replace('.', ',');
+      document.getElementById('kpi-media-mes').innerText = mediaCapMes.replace('.', ',');
+
+      // 1. PARTICIPAÇÕES POR VÍNCULO
+      const vinculoMap = {};
+      dadosFiltrados.forEach(item => {
+        const vinc = obterPublicoAlvo(item) || 'Outros';
+        const part = parseInt(item['Total de Participantes'] || item['Participantes'] || 0, 10) || 0;
+        vinculoMap[vinc] = (vinculoMap[vinc] || 0) + part;
+      });
+
+      const vinculoLabels = Object.keys(vinculoMap);
+      const vinculoData = Object.values(vinculoMap);
+
+      renderizarGraficoVinculo(vinculoLabels, vinculoData);
+      renderizarTabelaVinculo(vinculoMap, totalParticipantes);
+
+      // 2. DESCRITIVO DOS EVENTOS
+      const eventosMap = {};
+      dadosFiltrados.forEach(item => {
+        const nomeC = (item['Curso/Evento'] || item['Evento'] || 'Não especificado').toString().trim();
+        const part = parseInt(item['Total de Participantes'] || item['Participantes'] || 0, 10) || 0;
+        if (!eventosMap[nomeC]) {
+          eventosMap[nomeC] = {
+            participantes: 0,
+            facilitador: obterFacilitador(item),
+            modelo: obterModelo(item),
+            iniciativa: obterIniciativa(item)
+          };
+        }
+        eventosMap[nomeC].participantes += part;
+      });
+
+      const eventosOrdenados = Object.entries(eventosMap).sort((a,b) => b[1].participantes - a[1].participantes);
+      renderizarGraficoEventos(eventosOrdenados);
+      renderizarTabelaEventos(eventosOrdenados, totalParticipantes);
+
+      // 3. VOLUME MENSAL
+      const volumeMap = {};
+      const checkinSecMap = {};
+
+      dadosFiltrados.forEach(item => {
+        const dataEv = item['Data do evento'] || item['Data'] || '';
+        const mesAno = formatarMesAno(dataEv);
+        const part = parseInt(item['Total de Participantes'] || item['Participantes'] || 0, 10) || 0;
+        if (mesAno) {
+          if (!volumeMap[mesAno]) volumeMap[mesAno] = { participantes: 0, eventos: 0 };
+          volumeMap[mesAno].participantes += part;
+          volumeMap[mesAno].eventos += 1;
+        }
+      });
+
+      dadosCheckin.forEach(chk => {
+        const dt = obterDataCheckin(chk);
+        const mesAno = formatarMesAno(dt);
+        const anoChk = extrairAno(dt);
+        const secChk = obterSecretariaCheckin(chk);
+
+        const atendeAno = (anoSel === 'TODOS' || anoChk === anoSel);
+        const atendeSec = (secSel === 'TODOS' || secChk === secSel);
+
+        if (atendeAno && atendeSec && mesAno && secChk) {
+          if (!checkinSecMap[mesAno]) checkinSecMap[mesAno] = new Set();
+          checkinSecMap[mesAno].add(secChk);
+        }
+      });
+
+      const mesLabels = Object.keys(volumeMap);
+      const mesPartData = mesLabels.map(m => volumeMap[m].participantes);
+
+      renderizarGraficoVolume(mesLabels, mesPartData);
+      renderizarTabelaVolume(volumeMap, checkinSecMap);
+
+      // 4. EIXOS DE APRENDIZAGEM
+      const eixosMap = {};
+      dadosFiltrados.forEach(item => {
+        const eixo = (item['Eixo de Aprendizagem'] || item['Eixo'] || 'Outros').toString().trim();
+        const part = parseInt(item['Total de Participantes'] || item['Participantes'] || 0, 10) || 0;
+        eixosMap[eixo] = (eixosMap[eixo] || 0) + part;
+      });
+
+      const eixosLabels = Object.keys(eixosMap);
+      const eixosData = Object.values(eixosMap);
+
+      renderizarGraficoEixos(eixosLabels, eixosData);
+      renderizarTabelaEixos(eixosMap, totalParticipantes);
     }
 
-    function preencherTabelasDescritivas(vinculoMap, eventosDetalhado, mesesMap, eixosMap, totalPart, totalEv, mesesSecretariasCheckinMap) {
-      const tbodyVinculo = document.getElementById('tbody-vinculo');
-      tbodyVinculo.innerHTML = '';
-      Object.keys(vinculoMap).forEach(k => {
-        const val = vinculoMap[k];
-        const pct = totalPart > 0 ? ((val / totalPart) * 100).toFixed(1) : '0.0';
-        tbodyVinculo.innerHTML += `<tr><td class="p-2 font-semibold">${k}</td><td class="p-2 text-right">${val}</td><td class="p-2 text-right">${pct}%</td></tr>`;
-      });
-
-      const tbodyEventos = document.getElementById('tbody-eventos');
-      tbodyEventos.innerHTML = '';
-      eventosDetalhado.sort((a, b) => b.qtd - a.qtd);
-      eventosDetalhado.forEach(e => {
-        const pct = totalPart > 0 ? ((e.qtd / totalPart) * 100).toFixed(2) + '%' : '0.00%';
-        tbodyEventos.innerHTML += `<tr>
-          <td class="p-2 font-semibold">${e.nome}</td>
-          <td class="p-2">${e.qtd}</td>
-          <td class="p-2 text-slate-600">${e.facilitador}</td>
-          <td class="p-2 text-slate-600">${e.modelo}</td>
-          <td class="p-2 text-slate-600">${e.iniciativa}</td>
-          <td class="p-2 text-right font-medium">${pct}</td>
-        </tr>`;
-      });
-
-      const tbodyVolume = document.getElementById('tbody-volume');
-      tbodyVolume.innerHTML = '';
-      let mesesOrd = Object.keys(mesesMap).sort((a, b) => {
-        const pA = a.split(' '); const pB = b.split(' ');
-        if (pA[1] !== pB[1]) return (pA[1] || '').localeCompare(pB[1] || '');
-        return NOMES_MESES.indexOf(pA[0]) - NOMES_MESES.indexOf(pB[0]);
-      });
-      mesesOrd.forEach(m => {
-        const secTexto = formatarNomesSecretariasComQtd(mesesSecretariasCheckinMap[m]);
-        tbodyVolume.innerHTML += `<tr>
-          <td class="p-2 font-semibold">${m}</td>
-          <td class="p-2 text-right font-bold">${mesesMap[m]}</td>
-          <td class="p-2 text-slate-700 font-medium">${secTexto}</td>
-          <td class="p-2 text-right">${Math.max(1, Math.round(totalEv / (mesesOrd.length || 1)))}</td>
-        </tr>`;
-      });
-
-      const tbodyEixos = document.getElementById('tbody-eixos');
-      tbodyEixos.innerHTML = '';
-      let paresEixos = Object.keys(eixosMap).map(k => ({ nome: k, qtd: eixosMap[k] })).sort((a,b) => b.qtd - a.qtd);
-      paresEixos.forEach(p => {
-        const pctEixo = totalPart > 0 ? ((p.qtd / totalPart) * 100).toFixed(1) : '0.0';
-        tbodyEixos.innerHTML += `<tr><td class="p-2 font-semibold">${p.nome}</td><td class="p-2 text-right">${p.qtd}</td><td class="p-2 text-right">${pctEixo}%</td></tr>`;
-      });
-    }
-
-    function renderizarGraficoVinculo(mapaVinculo) {
-      const ctx = document.getElementById('chartVinculo');
-      if (!ctx) return;
+    function renderizarGraficoVinculo(labels, data) {
+      const ctx = document.getElementById('chartVinculo').getContext('2d');
       if (chartVinculo) chartVinculo.destroy();
-
-      const chaves = Object.keys(mapaVinculo);
-      const valores = Object.values(mapaVinculo);
 
       chartVinculo = new Chart(ctx, {
         type: 'doughnut',
         data: {
-          labels: chaves,
+          labels: labels,
           datasets: [{
-            data: valores,
-            backgroundColor: ['#0b1e36', '#f59e0b', '#10b981', '#3b82f6'],
-            borderWidth: 2
+            data: data,
+            backgroundColor: ['#1e40af', '#0284c7', '#0d9488', '#16a34a', '#ca8a04', '#dc2626', '#475569']
           }]
         },
+        plugins: [pluginDoughnutLabels],
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: '62%',
           plugins: {
-            legend: { position: 'right', labels: { color: '#0f172a', font: { weight: 'bold' } } }
+            legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } }
           },
-          onClick: (event, elements, chart) => {
-            let index = -1;
-            if (elements.length > 0) {
-              index = elements[0].index;
-            } else {
-              const activePoint = chart.getElementsAtEventForMode(event, 'nearest', { intersect: false }, true);
-              if (activePoint.length > 0) index = activePoint[0].index;
-            }
-            if (index !== -1) {
-              const vinculoClicado = chaves[index];
-              vinculoSelecionadoGrafico = (vinculoSelecionadoGrafico === vinculoClicado) ? null : vinculoClicado;
+          onClick: (evt, item) => {
+            if (item.length > 0) {
+              const index = item[0].index;
+              vinculoSelecionadoGrafico = labels[index];
+              document.getElementById('filtro-ativo-vinculo').innerText = `Filtrado: ${vinculoSelecionadoGrafico}`;
               atualizarDashboard();
             }
           }
-        },
-        plugins: [pluginDoughnutLabels]
+        }
       });
     }
 
-    function renderizarGraficoTopEventos(mapa) {
-      const ctx = document.getElementById('chartTopEventos');
-      if (!ctx) return;
+    function renderizarTabelaVinculo(map, total) {
+      const tbody = document.getElementById('tbody-vinculo');
+      let html = '';
+      Object.entries(map).forEach(([vinc, part]) => {
+        const pct = total > 0 ? ((part / total) * 100).toFixed(1) + '%' : '0%';
+        html += `<tr><td class="p-2 font-medium">${vinc}</td><td class="p-2 text-right">${part}</td><td class="p-2 text-right">${pct}</td></tr>`;
+      });
+      tbody.innerHTML = html;
+    }
+
+    function renderizarGraficoEventos(eventosOrdenados) {
+      const wrapper = document.getElementById('chartTopEventosWrapper');
+      const altura = Math.max(190, eventosOrdenados.length * 28);
+      wrapper.style.height = `${altura}px`;
+
+      const ctx = document.getElementById('chartTopEventos').getContext('2d');
       if (chartTopEventos) chartTopEventos.destroy();
 
-      let pares = Object.keys(mapa).map(key => ({ nome: key, qtd: mapa[key] }));
-      pares.sort((a, b) => b.qtd - a.qtd);
-
-      let labels = pares.map(p => p.nome);
-      let data = pares.map(p => p.qtd);
-
-      if (labels.length === 0) {
-        labels = ['Nenhum evento'];
-        data = [0];
-      }
-
-      const alturaCalculada = Math.max(190, labels.length * 36);
-      document.getElementById('chartTopEventosWrapper').style.height = alturaCalculada + 'px';
+      const labels = eventosOrdenados.map(e => e[0]);
+      const data = eventosOrdenados.map(e => e[1].participantes);
 
       chartTopEventos = new Chart(ctx, {
         type: 'bar',
         data: {
           labels: labels,
           datasets: [{
-            label: 'Participantes',
             data: data,
-            backgroundColor: labels.map(l => l === cursoSelecionadoGrafico ? '#3b82f6' : '#0b1e36'),
-            borderRadius: 3
+            backgroundColor: '#1d4ed8',
+            borderRadius: 4
           }]
         },
+        plugins: [pluginBarLabels],
         options: {
           indexAxis: 'y',
           responsive: true,
           maintainAspectRatio: false,
-          scales: {
-            x: { 
-              ticks: { color: '#0f172a', font: { weight: 'bold' } } 
-            },
-            y: { ticks: { color: '#0f172a', font: { weight: 'bold' } } }
-          },
           plugins: { legend: { display: false } },
-          onClick: (event, elements) => {
-            if (elements.length > 0) {
-              const index = elements[0].index;
-              const cursoClicado = labels[index];
-              if (cursoSelecionadoGrafico === cursoClicado) {
-                cursoSelecionadoGrafico = null;
-                document.getElementById('filtro-curso').value = 'TODOS';
-              } else {
-                cursoSelecionadoGrafico = cursoClicado;
-                document.getElementById('filtro-curso').value = cursoSelecionadoGrafico;
-              }
-              atualizarDashboard();
-            }
-          }
-        },
-        plugins: [pluginBarLabels]
-      });
-    }
-
-    function renderizarGraficoVolumeMensal(mesesMap, filtrados) {
-      const ctx = document.getElementById('chartVolumeMensal');
-      if (!ctx) return;
-      if (chartVolumeMensal) chartVolumeMensal.destroy();
-
-      let mesesOrdenados = Object.keys(mesesMap).sort((a, b) => {
-        const pA = a.split(' '); const pB = b.split(' ');
-        const anoA = pA[1] || ''; const anoB = pB[1] || '';
-        if (anoA !== anoB) return anoA.localeCompare(anoB);
-        return NOMES_MESES.indexOf(pA[0]) - NOMES_MESES.indexOf(pB[0]);
-      });
-
-      if (mesesOrdenados.length === 0) {
-        const ano = document.getElementById('filtro-ano').value;
-        const anoSufixo = ano === 'TODOS' ? '2026' : ano;
-        mesesOrdenados = [`jan. ${anoSufixo}`, `fev. ${anoSufixo}`, `mar. ${anoSufixo}`, `abr. ${anoSufixo}`, `mai. ${anoSufixo}`];
-      }
-
-      let dadosPart = mesesOrdenados.map(m => mesesMap[m] || 0);
-
-      chartVolumeMensal = new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels: mesesOrdenados,
-          datasets: [
-            {
-              label: 'Participantes',
-              data: dadosPart,
-              borderColor: '#10b981',
-              backgroundColor: 'rgba(16, 185, 129, 0.12)',
-              fill: true,
-              tension: 0.3,
-              pointRadius: 6,
-              pointHoverRadius: 9,
-              pointBackgroundColor: mesesOrdenados.map(m => m === mesSelecionadoGrafico ? '#3b82f6' : '#10b981')
-            },
-            {
-              label: 'Eventos',
-              data: mesesOrdenados.map(() => Math.max(1, Math.round(filtrados.length / (mesesOrdenados.length || 1)))),
-              borderColor: '#0b1e36',
-              tension: 0.3,
-              borderDash: [4, 4],
-              pointRadius: 4
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
           scales: {
-            x: { ticks: { color: '#0f172a', font: { weight: 'bold' } } },
-            y: { ticks: { color: '#0f172a', font: { weight: 'bold' } } }
+            x: { grid: { display: false } },
+            y: { ticks: { font: { size: 10 } } }
           },
-          plugins: {
-            legend: { labels: { color: '#0f172a', font: { weight: 'bold' } } }
-          },
-          onClick: (event, elements, chart) => {
-            let index = -1;
-            if (elements.length > 0) {
-              index = elements[0].index;
-            } else {
-              const activePoint = chart.getElementsAtEventForMode(event, 'nearest', { intersect: false }, true);
-              if (activePoint.length > 0) index = activePoint[0].index;
-            }
-            if (index !== -1) {
-              const mesClicado = mesesOrdenados[index];
-              if (mesSelecionadoGrafico === mesClicado) {
-                mesSelecionadoGrafico = null;
-              } else {
-                mesSelecionadoGrafico = mesClicado;
-              }
+          onClick: (evt, item) => {
+            if (item.length > 0) {
+              const index = item[0].index;
+              cursoSelecionadoGrafico = labels[index];
+              document.getElementById('filtro-ativo-evento').innerText = `Filtrado: ${cursoSelecionadoGrafico}`;
               atualizarDashboard();
             }
           }
@@ -1165,58 +979,122 @@
       });
     }
 
-    function renderizarGraficoEixos(mapa) {
-      const ctx = document.getElementById('chartEixos');
-      if (!ctx) return;
-      if (chartEixos) chartEixos.destroy();
-
-      let labelsOriginais = Object.keys(mapa);
-      let data = Object.values(mapa);
-
-      if (labelsOriginais.length === 0) {
-        labelsOriginais = ['Sem dados'];
-        data = [100];
-      }
-
-      const coresFinais = labelsOriginais.map((l, idx) => {
-        const chaveNorm = normalizarChave(l);
-        return MAPA_CORES_NORMALIZADO[chaveNorm] || PALETA_FALLBACK[idx % PALETA_FALLBACK.length];
+    function renderizarTabelaEventos(eventosOrdenados, total) {
+      const tbody = document.getElementById('tbody-eventos');
+      let html = '';
+      eventosOrdenados.forEach(([nome, obj]) => {
+        const pct = total > 0 ? ((obj.participantes / total) * 100).toFixed(1) + '%' : '0%';
+        html += `<tr>
+          <td class="p-2 font-medium">${nome}</td>
+          <td class="p-2">${obj.participantes}</td>
+          <td class="p-2">${obj.facilitador}</td>
+          <td class="p-2">${obj.modelo}</td>
+          <td class="p-2">${obj.iniciativa}</td>
+          <td class="p-2 text-right">${pct}</td>
+        </tr>`;
       });
+      tbody.innerHTML = html;
+    }
 
-      chartEixos = new Chart(ctx, {
-        type: 'doughnut',
+    function renderizarGraficoVolume(labels, data) {
+      const ctx = document.getElementById('chartVolumeMensal').getContext('2d');
+      if (chartVolumeMensal) chartVolumeMensal.destroy();
+
+      chartVolumeMensal = new Chart(ctx, {
+        type: 'line',
         data: {
-          labels: labelsOriginais,
+          labels: labels,
           datasets: [{
+            label: 'Participantes',
             data: data,
-            backgroundColor: coresFinais,
-            borderWidth: 2
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5, 150, 105, 0.1)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: 4,
+            pointBackgroundColor: '#059669'
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: '60%',
-          plugins: {
-            legend: { position: 'right', labels: { color: '#0f172a', font: { weight: 'bold' } } }
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true }
           },
-          onClick: (event, elements, chart) => {
-            let index = -1;
-            if (elements.length > 0) {
-              index = elements[0].index;
-            } else {
-              const activePoint = chart.getElementsAtEventForMode(event, 'nearest', { intersect: false }, true);
-              if (activePoint.length > 0) index = activePoint[0].index;
-            }
-            if (index !== -1 && labelsOriginais[index] !== 'Sem dados') {
-              const eixoClicado = labelsOriginais[index];
-              eixoSelecionadoGrafico = (eixoSelecionadoGrafico === eixoClicado) ? null : eixoClicado;
+          onClick: (evt, item) => {
+            if (item.length > 0) {
+              const index = item[0].index;
+              mesSelecionadoGrafico = labels[index];
+              document.getElementById('filtro-ativo-mes').innerText = `Filtrado: ${mesSelecionadoGrafico}`;
               atualizarDashboard();
             }
           }
-        },
-        plugins: [pluginDoughnutLabels]
+        }
       });
+    }
+
+    function renderizarTabelaVolume(volumeMap, checkinSecMap) {
+      const tbody = document.getElementById('tbody-volume');
+      let html = '';
+      Object.entries(volumeMap).forEach(([mes, obj]) => {
+        const secsSet = checkinSecMap[mes];
+        const secsStr = secsSet ? Array.from(secsSet).join(', ') : 'Nenhuma registrada';
+        html += `<tr>
+          <td class="p-2 font-medium">${mes}</td>
+          <td class="p-2 text-right">${obj.participantes}</td>
+          <td class="p-2 text-xs text-slate-600">${secsStr}</td>
+          <td class="p-2 text-right">${obj.eventos}</td>
+        </tr>`;
+      });
+      tbody.innerHTML = html;
+    }
+
+    function renderizarGraficoEixos(labels, data) {
+      const ctx = document.getElementById('chartEixos').getContext('2d');
+      if (chartEixos) chartEixos.destroy();
+
+      const bgColors = labels.map((l, i) => {
+        const norm = normalizarChave(l);
+        return MAPA_CORES_NORMALIZADO[norm] || PALETA_FALLBACK[i % PALETA_FALLBACK.length];
+      });
+
+      chartEixos = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: data,
+            backgroundColor: bgColors
+          }]
+        },
+        plugins: [pluginDoughnutLabels],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } }
+          },
+          onClick: (evt, item) => {
+            if (item.length > 0) {
+              const index = item[0].index;
+              eixoSelecionadoGrafico = labels[index];
+              document.getElementById('filtro-ativo-eixo').innerText = `Filtrado: ${eixoSelecionadoGrafico}`;
+              atualizarDashboard();
+            }
+          }
+        }
+      });
+    }
+
+    function renderizarTabelaEixos(map, total) {
+      const tbody = document.getElementById('tbody-eixos');
+      let html = '';
+      Object.entries(map).forEach(([eixo, part]) => {
+        const pct = total > 0 ? ((part / total) * 100).toFixed(1) + '%' : '0%';
+        html += `<tr><td class="p-2 font-medium">${eixo}</td><td class="p-2 text-right">${part}</td><td class="p-2 text-right">${pct}</td></tr>`;
+      });
+      tbody.innerHTML = html;
     }
   </script>
 </body>
